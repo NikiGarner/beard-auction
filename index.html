@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beard auction</title>
+<meta name="claude:search" content="A sealed-bid auction page with a live countdown. Visitors enter a name and a dollar amount; all bids add up toward a shared goal, and if it is reached the beard gets cut off. Nobody sees anyone else's bid. Barbershop-pole stripes, navy and red, ticket-style countdown. Also known as a silent auction or blind bid page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bevan&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one narrow column like a printed lot sheet, barber-pole stripe on top, ticket countdown, sealed-bid form. */
+:root{
+  --bg:#f2f5f9; --surface:#ffffff; --ink:#0f1f3d; --muted:#51607c; --line:#d3dbe8;
+  --red:#c8102e; --blue:#1d4ea1; --brass:#9a6b12; --ok:#1c7a4a;
+  --display:"Bevan","Rockwell",Georgia,serif; --body:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0b1426; --surface:#13203a; --ink:#eef2f8; --muted:#9db0cf; --line:#263556;
+  --red:#ff5468; --blue:#7fa8f0; --brass:#e0b45a; --ok:#58d08f; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0b1426; --surface:#13203a; --ink:#eef2f8; --muted:#9db0cf; --line:#263556;
+  --red:#ff5468; --blue:#7fa8f0; --brass:#e0b45a; --ok:#58d08f; color-scheme:dark;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--body)}
+h1,h2,h3{text-wrap:balance;margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.pole{height:14px;background:repeating-linear-gradient(-45deg,var(--red) 0 14px,#fff 14px 28px,var(--blue) 28px 42px,#fff 42px 56px)}
+.wrap{max-width:720px;margin:0 auto;padding:0 18px}
+.top{padding:28px 0 8px}
+.kicker{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--red);margin:0 0 10px}
+h1{font:400 clamp(40px,9vw,68px)/1.02 var(--display);letter-spacing:-.01em}
+.lede{font-size:19px;color:var(--muted);max-width:52ch;margin:14px 0 0}
+.lot{margin:24px 0 0;border:1px solid var(--line);background:var(--surface);border-radius:6px;display:grid;grid-template-columns:repeat(2,1fr)}
+.lot div{padding:12px 16px;border-bottom:1px solid var(--line)}
+.lot div:nth-child(odd){border-right:1px solid var(--line)}
+.lot div:nth-last-child(-n+2){border-bottom:0}
+.lot dt{font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.lot dd{margin:2px 0 0;font-weight:600}
+@media (max-width:480px){.lot{grid-template-columns:1fr}.lot div{border-right:0!important}.lot div:nth-last-child(2){border-bottom:1px solid var(--line)}}
+</style>
+<div class="pole" aria-hidden="true"></div>
+<header class="wrap top">
+  <p class="kicker">Lot No. 1 · Sealed bids only</p>
+  <h1>The Beard Auction</h1>
+  <p class="lede">One full beard. Everyone places a secret bid. If the bids add up to the goal, the beard comes off.</p>
+  <dl class="lot">
+    <div><dt>Item</dt><dd>One beard, fully attached</dd></div>
+    <div><dt>The deal</dt><dd>Bids reach the goal, the beard goes</dd></div>
+    <div><dt>Bidding</dt><dd>Blind. Nobody sees other bids</dd></div>
+    <div><dt>Opens</dt><dd id="opens">Loading…</dd></div>
+    <div><dt>Closes</dt><dd id="closes">Loading…</dd></div>
+    <div><dt>Results</dt><dd id="results-at">9:00 AM Mountain, by text or FaceTime call</dd></div>
+  </dl>
+</header>
+
+<style>
+.clock{margin:28px 0 0}
+.ticket{background:var(--ink);color:var(--bg);border-radius:8px;padding:20px 18px 18px;position:relative}
+.ticket h2{font:400 14px var(--body);font-weight:600;letter-spacing:.09em;text-transform:uppercase;opacity:.8;margin-bottom:12px}
+.cells{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.cell{background:rgba(255,255,255,.09);border-radius:6px;padding:12px 4px 8px;text-align:center}
+.cell b{display:block;font:400 clamp(34px,10vw,58px)/1 var(--display);font-variant-numeric:tabular-nums}
+.cell span{display:block;margin-top:6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.75}
+.ticket.closed .cells{opacity:.35}
+.status{margin:14px 0 0;font-weight:600}
+.local{margin:4px 0 0;font-size:14px;opacity:.75}
+:root[data-theme="dark"] .ticket,
+:root:not([data-theme="light"]) .ticket{--x:0}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ticket{background:#1b2d52;color:#eef2f8}}
+:root[data-theme="dark"] .ticket{background:#1b2d52;color:#eef2f8}
+.winner{margin:16px 0 0;padding:16px 18px;border:2px solid var(--brass);border-radius:8px;background:var(--surface)}
+.winner h3{font:400 24px var(--display)}
+.winner p{margin:6px 0 0;color:var(--muted)}
+</style>
+<section class="wrap clock" aria-labelledby="clock-h">
+  <div class="ticket" id="ticket">
+    <h2 id="clock-h">Bidding closes in</h2>
+    <div class="cells" role="timer" aria-live="off">
+      <div class="cell"><b id="cd-d">0</b><span>Days</span></div>
+      <div class="cell"><b id="cd-h">00</b><span>Hours</span></div>
+      <div class="cell"><b id="cd-m">00</b><span>Minutes</span></div>
+      <div class="cell"><b id="cd-s">00</b><span>Seconds</span></div>
+    </div>
+    <p class="status" id="status"></p>
+    <p class="local" id="local"></p>
+  </div>
+  <div class="winner" id="winner" hidden>
+    <h3 id="winner-h"></h3>
+    <p id="winner-p"></p>
+  </div>
+</section>
+
+<style>
+.bid{margin:28px 0 0}
+.bid h2,.how h2,.owner h2{font:400 28px/1.15 var(--display);margin-bottom:6px}
+.sub{color:var(--muted);margin:0 0 16px}
+form.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:20px;display:grid;gap:16px}
+label{display:grid;gap:6px;font-weight:600;font-size:15px}
+label small{font-weight:400;color:var(--muted)}
+input,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:11px 12px;width:100%}
+textarea{min-height:76px;resize:vertical}
+.money{position:relative}
+.money span{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-weight:600;color:var(--muted)}
+.money input{padding-left:26px;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button{font:inherit;font-weight:700;border-radius:6px;border:0;cursor:pointer;padding:13px 18px;background:var(--red);color:#fff}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.msg{margin:0;font-weight:600;min-height:1.4em}
+.msg.ok{color:var(--ok)} .msg.bad{color:var(--red)}
+.goalnote{font-weight:600;margin:0 0 14px;padding:10px 14px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.mine{border-left:4px solid var(--ok);background:var(--surface);padding:12px 16px;border-radius:0 6px 6px 0;margin:0 0 14px}
+.fallback{margin-top:14px;border:1px dashed var(--line);border-radius:8px;padding:16px;background:var(--surface)}
+.fallback p{margin:0 0 10px}
+</style>
+<section class="wrap bid" aria-labelledby="bid-h">
+  <h2 id="bid-h">Seal your bid</h2>
+  <p class="sub">Your bid stays hidden from everyone but the host. Every bid counts toward one shared total, and you can change yours until bidding closes.</p>
+  <p class="goalnote" id="goalnote" hidden></p>
+  <p class="mine" id="mine" hidden></p>
+  <form class="card" id="bid-form" novalidate>
+    <label for="f-name">Your name <small>So we know who to thank.</small>
+      <input id="f-name" name="name" type="text" autocomplete="name" maxlength="60" placeholder="e.g. Aunt Karen">
+    </label>
+    <label for="f-amt">Your bid
+      <div class="money"><span aria-hidden="true">$</span><input id="f-amt" name="amount" type="number" inputmode="decimal" min="1" step="1" placeholder="25"></div>
+    </label>
+    <label for="f-note">Message <small>Optional. Taunts welcome.</small>
+      <textarea id="f-note" name="note" maxlength="300"></textarea>
+    </label>
+    <p class="msg" id="msg" role="status"></p>
+    <button type="submit" id="f-go">Seal my bid</button>
+  </form>
+  <div class="fallback" id="fallback" hidden>
+    <p id="fb-why"></p>
+    <label for="fb-text">Your bid, ready to send
+      <textarea id="fb-text" readonly></textarea>
+    </label>
+    <p style="margin-top:10px"><button type="button" class="ghost" id="fb-copy">Copy bid text</button> <span id="fb-ok" class="msg ok" style="display:inline"></span></p>
+  </div>
+</section>
+
+<style>
+.how{margin:36px 0 0}
+.how ol{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:10px}
+.how li{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.how li i{font:400 20px/34px var(--display);font-style:normal;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--bg);text-align:center}
+.how li p{margin:0}
+.how li strong{display:block}
+</style>
+<section class="wrap how" aria-labelledby="how-h">
+  <h2 id="how-h">How it works</h2>
+  <ol>
+    <li><i>1</i><p><strong>Name your price.</strong>Type your name and what you will give. You get one bid, and you can raise or lower it until the clock hits zero.</p></li>
+    <li><i>2</i><p><strong>Nobody peeks.</strong>Bids are sealed. You will not see anyone else's number or the running total, and they will not see yours.</p></li>
+    <li><i>3</i><p><strong>Together, the goal.</strong>When the clock runs out, the host adds up every bid. If the total reaches the goal, the beard goes. Results come by text or FaceTime call at 9:00 AM Mountain.</p></li>
+  </ol>
+</section>
+
+<style>
+.owner{margin:40px 0 0;padding:22px 0 8px;border-top:4px double var(--line)}
+.owner .tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;background:var(--brass);color:#fff;padding:3px 8px;border-radius:4px;margin-bottom:10px}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+tr:last-child td{border-bottom:0}
+td.amt{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.lead td{background:color-mix(in srgb,var(--brass) 14%,transparent)}
+.late{color:var(--red);font-size:12px;font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:16px 0}
+.row label{min-width:190px}
+.empty{padding:16px;color:var(--muted)}
+.goalbox{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:16px;margin:0 0 4px}
+.gtop{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}
+.gtop strong{font:400 34px/1 var(--display);font-variant-numeric:tabular-nums}
+.gtop span{color:var(--muted)}
+.bar{height:14px;border-radius:7px;background:var(--line);margin:12px 0 8px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:repeating-linear-gradient(-45deg,var(--red) 0 10px,#fff 10px 20px,var(--blue) 20px 30px);transition:width .4s}
+.gnote{margin:0;font-weight:600}
+.row label.chk{display:flex;align-items:center;gap:8px;min-width:0;font-weight:500}
+.row label.chk input{width:auto}
+footer{padding:36px 0 48px;color:var(--muted);font-size:14px}
+</style>
+<section class="wrap owner" id="owner" hidden aria-labelledby="own-h">
+  <span class="tag">Host only</span>
+  <h2 id="own-h">All sealed bids</h2>
+  <p class="sub">Only you can see this section. Bids placed outside the bidding window are flagged and do not count.</p>
+  <div class="goalbox">
+    <div class="gtop"><strong id="g-total">$0</strong><span id="g-of"></span></div>
+    <div class="bar" aria-hidden="true"><i id="g-bar"></i></div>
+    <p class="gnote" id="g-note"></p>
+  </div>
+  <div class="row">
+    <label for="goal-amt">Goal (total of all bids) <input id="goal-amt" type="number" min="1" step="1" inputmode="decimal" placeholder="e.g. 500"></label>
+    <label class="chk" for="goal-show"><input id="goal-show" type="checkbox"> Show the goal to bidders</label>
+    <button type="button" class="ghost" id="goal-save">Save goal</button>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>#</th><th>Bidder</th><th>Bid</th><th>Placed</th><th>Message</th></tr></thead>
+    <tbody id="bids-body"></tbody>
+  </table></div>
+  <div class="row">
+    <button type="button" id="announce" disabled>Post the result for everyone</button>
+    <button type="button" class="ghost" id="retract" hidden>Take down the result</button>
+  </div>
+  <p class="msg" id="own-msg" role="status"></p>
+  <h3 style="font-size:18px;margin-top:18px">Opening and closing times</h3>
+  <p class="sub" style="margin-bottom:0">Bidding always closes at 8:00 AM Mountain on the date you pick.</p>
+  <div class="row">
+    <label for="start-dt">Opens (Mountain time) <input id="start-dt" type="datetime-local"></label>
+    <label for="end-date">Closes 8:00 AM on <input id="end-date" type="date"></label>
+    <button type="button" class="ghost" id="end-save">Save times</button>
+  </div>
+</section>
+<footer class="wrap">Bids are collected on this page and read only by the host. Please bid in good faith.</footer>
+<div class="pole" aria-hidden="true"></div>
+
+<script>
+(function(){
+  "use strict";
+  var DEFAULT_END = "2026-12-19T08:00:00-07:00"; /* 8:00 AM MST, Saturday Dec 19 2026 */
+  var DEFAULT_START = "2026-12-18T22:00:00-07:00"; /* bidding already open */
+  var endMs = Date.parse(DEFAULT_END);
+  var startMs = Date.parse(DEFAULT_START);
+  var settings = {}, db = null, user = null, myId = null, isHost = false, allBids = [], resultDoc = null, myBid = null;
+  var $ = function(i){ return document.getElementById(i); };
+  var money = function(n){ return "$" + Number(n).toLocaleString("en-US",{minimumFractionDigits:0,maximumFractionDigits:2}); };
+  var pad = function(n){ return String(n).padStart(2,"0"); };
+
+  function fmtET(ms){
+    return new Intl.DateTimeFormat("en-US",{timeZone:"America/Denver",weekday:"long",month:"long",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"}).format(new Date(ms));
+  }
+  function fmtLocal(ms){
+    return new Intl.DateTimeFormat(undefined,{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"}).format(new Date(ms));
+  }
+  function fmtShort(ms){
+    return new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}).format(new Date(ms));
+  }
+  function mountainAt(dateStr, timeStr){
+    var offs = ["-07:00","-06:00"];
+    for (var i=0;i<offs.length;i++){
+      var d = new Date(dateStr+"T"+timeStr+":00"+offs[i]);
+      if (isNaN(d)) return null;
+      var parts = new Intl.DateTimeFormat("en-CA",{timeZone:"America/Denver",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(d);
+      var g = function(t){ return parts.filter(function(p){ return p.type===t; })[0].value; };
+      if (g("year")+"-"+g("month")+"-"+g("day")===dateStr && g("hour")+":"+g("minute")===timeStr) return d;
+    }
+    return null;
+  }
+  function mountainEightAM(dateStr){ return mountainAt(dateStr, "08:00"); }
+
+  function renderEnd(){
+    $("closes").textContent = fmtET(endMs);
+    $("opens").textContent = Date.now() >= startMs ? "Open now" : fmtET(startMs);
+    $("local").textContent = "In your time zone: " + fmtLocal(endMs);
+    $("end-date").value = new Intl.DateTimeFormat("en-CA",{timeZone:"America/Denver"}).format(new Date(endMs));
+    var sp = new Intl.DateTimeFormat("en-CA",{timeZone:"America/Denver",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(startMs));
+    var gp = function(t){ return sp.filter(function(p){ return p.type===t; })[0].value; };
+    $("start-dt").value = gp("year")+"-"+gp("month")+"-"+gp("day")+"T"+gp("hour")+":"+gp("minute");
+    tick();
+  }
+
+  var wasPhase = null;
+  function tick(){
+    var now = Date.now();
+    var phase = now < startMs ? "pre" : (now >= endMs ? "closed" : "open");
+    var left = Math.max(0, (phase === "pre" ? startMs : endMs) - now);
+    var s = Math.floor(left/1000);
+    $("cd-d").textContent = Math.floor(s/86400);
+    $("cd-h").textContent = pad(Math.floor(s%86400/3600));
+    $("cd-m").textContent = pad(Math.floor(s%3600/60));
+    $("cd-s").textContent = pad(s%60);
+    $("ticket").classList.toggle("closed", phase === "closed");
+    $("clock-h").textContent = phase === "pre" ? "Bidding opens in" : (phase === "closed" ? "Bidding is closed" : "Bidding closes in");
+    $("status").textContent = phase === "pre"
+      ? "Bids open " + fmtET(startMs) + ". Come back then."
+      : phase === "closed"
+        ? (resultDoc ? "The sealed bids have been counted." : "No more bids. Results go out at 9:00 AM Mountain by text or FaceTime call.")
+        : (s < 3600 ? "Less than an hour left. Get your bid in." : "Bids close " + fmtET(endMs) + ".");
+    if (phase !== wasPhase){
+      wasPhase = phase;
+      $("opens").textContent = phase === "pre" ? fmtET(startMs) : "Open now";
+      var locked = phase !== "open";
+      $("f-go").disabled = locked;
+      ["f-name","f-amt","f-note"].forEach(function(id){ $(id).disabled = locked; });
+      $("msg").className = "msg";
+      $("msg").textContent = phase === "pre" ? "Bidding has not opened yet." : "";
+      renderOwner();
+    }
+  }
+
+  function renderWinner(){
+    var box = $("winner");
+    if (!resultDoc){ box.hidden = true; return; }
+    box.hidden = false;
+    $("winner-h").textContent = resultDoc.met ? "The goal was met. The beard goes." : "The goal was not met. The beard stays.";
+    $("winner-p").textContent = "Thank you to everyone who bid.";
+    tick();
+  }
+
+  function goalAmt(){ var g = Number(settings.goal); return isFinite(g) && g > 0 ? g : 0; }
+  function totalValid(){ return validBids().reduce(function(t,b){ return t + b.amount; }, 0); }
+  function renderGoalNote(){
+    var el = $("goalnote");
+    if (settings.showGoal && goalAmt()){ el.hidden = false; el.textContent = "Goal: " + money(goalAmt()) + " in total bids. The running total stays secret."; }
+    else el.hidden = true;
+  }
+
+  function renderMine(){
+    var el = $("mine");
+    if (!myBid){ el.hidden = true; return; }
+    el.hidden = false;
+    el.textContent = "Your sealed bid: " + money(myBid.amount) + " as " + myBid.name + ". You can change it below until bidding closes.";
+    if (!$("f-name").value) $("f-name").value = myBid.name || "";
+    if (!$("f-amt").value) $("f-amt").value = myBid.amount;
+    if (!$("f-note").value) $("f-note").value = myBid.note || "";
+    $("f-go").textContent = "Update my bid";
+  }
+
+  function validBids(){
+    return allBids.filter(function(b){ return b.placedAt >= startMs && b.placedAt < endMs; })
+      .sort(function(a,b){ return b.amount - a.amount || a.placedAt - b.placedAt; });
+  }
+
+  function renderOwner(){
+    $("owner").hidden = !isHost;
+    if (!isHost) return;
+    var body = $("bids-body");
+    body.textContent = "";
+    var valid = validBids();
+    var late = allBids.filter(function(b){ return b.placedAt < startMs || b.placedAt >= endMs; });
+    if (!allBids.length){
+      var tr = document.createElement("tr"), td = document.createElement("td");
+      td.colSpan = 5; td.className = "empty"; td.textContent = "No bids yet.";
+      tr.appendChild(td); body.appendChild(tr);
+    }
+    valid.concat(late).forEach(function(b,i){
+      var isLate = b.placedAt < startMs || b.placedAt >= endMs;
+      var tr = document.createElement("tr");
+      var cells = [isLate ? "—" : String(i+1), b.name, money(b.amount), fmtShort(b.placedAt), b.note || ""];
+      cells.forEach(function(t,ci){
+        var td = document.createElement("td");
+        if (ci === 2) td.className = "amt";
+        td.textContent = t;
+        if (ci === 3 && isLate){
+          var l = document.createElement("div"); l.className = "late"; l.textContent = "Outside bidding window";
+          td.appendChild(l);
+        }
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+    var total = totalValid(), goal = goalAmt();
+    $("g-total").textContent = money(total);
+    $("g-of").textContent = goal ? "of " + money(goal) + " goal" : "No goal set yet";
+    $("g-bar").style.width = goal ? Math.min(100, total/goal*100) + "%" : "0";
+    $("g-note").textContent = !goal ? "Set a goal to see whether the bids reach it."
+      : total >= goal ? "The goal is met. The beard goes." : money(goal - total) + " still to go.";
+    if (document.activeElement !== $("goal-amt")) $("goal-amt").value = goal || "";
+    if (document.activeElement !== $("goal-show")) $("goal-show").checked = !!settings.showGoal;
+    $("announce").disabled = !(Date.now() >= endMs) || !goal;
+    $("announce").title = Date.now() >= endMs ? (goal ? "" : "Set a goal first") : "Available once bidding closes";
+    $("retract").hidden = !resultDoc;
+  }
+
+  function showFallback(why, bid){
+    $("fb-why").textContent = why;
+    $("fb-text").value = "My sealed bid on the beard: " + money(bid.amount) + ". From " + bid.name + "." + (bid.note ? " " + bid.note : "");
+    $("fallback").hidden = false;
+  }
+
+  $("fb-copy").addEventListener("click", function(){
+    var t = $("fb-text");
+    t.select();
+    var done = function(ok){ $("fb-ok").textContent = ok ? "Copied. Now send it to the host." : "Press and hold the text to copy it."; };
+    try { navigator.clipboard.writeText(t.value).then(function(){ done(true); }, function(){ done(false); }); }
+    catch(e){ done(false); }
+  });
+
+  $("bid-form").addEventListener("submit", async function(e){
+    e.preventDefault();
+    var msg = $("msg"); msg.className = "msg"; msg.textContent = "";
+    var name = $("f-name").value.trim();
+    var amount = Math.round(parseFloat($("f-amt").value)*100)/100;
+    var note = $("f-note").value.trim();
+    if (!name){ msg.className = "msg bad"; msg.textContent = "Enter your name."; $("f-name").focus(); return; }
+    if (!isFinite(amount) || amount < 1){ msg.className = "msg bad"; msg.textContent = "Enter a bid of at least $1."; $("f-amt").focus(); return; }
+    if (Date.now() < startMs){ msg.className = "msg bad"; msg.textContent = "Bidding has not opened yet."; return; }
+    if (Date.now() >= endMs){ msg.className = "msg bad"; msg.textContent = "Bidding has closed."; return; }
+    var bid = {name:name, amount:amount, note:note, placedAt:Date.now()};
+    if (!db || !myId){
+      showFallback("Sealed bids are saved only for people signed in to Claude. You can copy your bid and send it to the host instead.", bid);
+      msg.className = "msg bad"; msg.textContent = "Your bid was not saved yet. See the box below.";
+      return;
+    }
+    $("f-go").disabled = true;
+    try {
+      await db.doc("bids/"+myId).set(bid);
+      $("fallback").hidden = true;
+      msg.className = "msg ok"; msg.textContent = "Sealed. " + money(amount) + " is in the envelope.";
+    } catch (err){
+      showFallback("This page could not save your bid. Copy it and send it to the host instead.", bid);
+      msg.className = "msg bad"; msg.textContent = "Your bid was not saved.";
+    }
+    $("f-go").disabled = Date.now() >= endMs || Date.now() < startMs;
+  });
+
+  $("announce").addEventListener("click", async function(){
+    var m = $("own-msg"), goal = goalAmt(), total = totalValid();
+    if (!goal || !db) return;
+    var met = total >= goal;
+    try {
+      await db.doc("result/final").set({met:met, announcedAt:Date.now()});
+      m.className = "msg ok"; m.textContent = "Posted: " + (met ? "the goal was met." : "the goal was not met.");
+    } catch(err){ m.className = "msg bad"; m.textContent = "Could not post the result. Try again."; }
+  });
+  $("goal-save").addEventListener("click", async function(){
+    var m = $("own-msg"), g = Math.round(parseFloat($("goal-amt").value)*100)/100;
+    if (!isFinite(g) || g < 1){ m.className = "msg bad"; m.textContent = "Enter a goal of at least $1."; return; }
+    try {
+      await db.doc("settings/auction").set(Object.assign({}, settings, {goal:g, showGoal:$("goal-show").checked}));
+      m.className = "msg ok"; m.textContent = "Goal saved: " + money(g) + ".";
+    } catch(err){ m.className = "msg bad"; m.textContent = "Could not save the goal."; }
+  });
+  $("retract").addEventListener("click", async function(){
+    var m = $("own-msg");
+    try { await db.doc("result/final").delete(); m.className = "msg ok"; m.textContent = "Result taken down."; }
+    catch(err){ m.className = "msg bad"; m.textContent = "Could not take it down. Try again."; }
+  });
+  $("end-save").addEventListener("click", async function(){
+    var m = $("own-msg"), v = $("end-date").value;
+    var d = v && mountainEightAM(v);
+    var sv = $("start-dt").value, sd = sv && mountainAt(sv.slice(0,10), sv.slice(11,16));
+    if (!d || !sd){ m.className = "msg bad"; m.textContent = "Pick an opening time and a closing date."; return; }
+    if (sd >= d){ m.className = "msg bad"; m.textContent = "Bidding must open before it closes."; return; }
+    try {
+      await db.doc("settings/auction").set(Object.assign({}, settings, {startsAt:sd.toISOString(), endsAt:d.toISOString()}));
+      m.className = "msg ok"; m.textContent = "Saved. Opens " + fmtET(sd.getTime()) + ". Closes " + fmtET(d.getTime()) + ".";
+    } catch(err){ m.className = "msg bad"; m.textContent = "Could not save the times."; }
+  });
+
+  renderEnd();
+  setInterval(tick, 1000);
+
+  async function connect(){
+    try {
+      db = await claude.use("db");
+      user = await claude.use("user");
+      if (!db) return;
+      db.doc("settings/auction").onSnapshot(function(s){
+        if (s.exists){
+          var d = s.data(), t = Date.parse(d.endsAt), u = Date.parse(d.startsAt);
+          settings = Object.assign({}, d);
+          if (isFinite(t)) endMs = t;
+          if (isFinite(u)) startMs = u;
+          wasPhase = null; renderEnd(); renderGoalNote(); renderOwner();
+        }
+      }, function(){});
+      db.doc("result/final").onSnapshot(function(s){
+        resultDoc = s.exists ? s.data() : null; renderWinner(); renderOwner();
+      }, function(){});
+      if (user){
+        myId = await user.id();
+        isHost = !!(await user.canEdit());
+        if (myId){
+          db.doc("bids/"+myId).onSnapshot(function(s){
+            myBid = s.exists ? s.data() : null; renderMine();
+          }, function(){});
+        }
+        if (isHost){
+          db.collection("bids").onSnapshot(function(s){
+            allBids = s.docs.map(function(d){ return d.data(); }).filter(function(b){ return b && isFinite(b.amount); });
+            renderOwner();
+          }, function(){});
+        }
+        renderOwner();
+      }
+    } catch(err){ /* page still works through the copy-your-bid box */ }
+  }
+  connect();
+})();
+</script>
+</body>
+</html>
